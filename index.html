@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Full‑Body 3D Avatar + Body‑Game (Single‑File)</title>
+  <style>
+    :root { --bg:#0b0f14; --ink:#e7eef7; --muted:#90a4b8; --accent:#76b4ff; }
+    *{box-sizing:border-box}
+    html,body{height:100%;}
+    body{margin:0;font:16px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;background:var(--bg);color:var(--ink);} 
+    header{padding:14px 18px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #1a2230;position:sticky;top:0;background:linear-gradient(180deg, rgba(11,15,20,.9), rgba(11,15,20,.6));backdrop-filter: blur(10px);z-index:5}
+    header h1{font-size:18px;margin:0;font-weight:700;letter-spacing:.2px}
+    .tag{padding:2px 8px;border:1px solid #223046;color:#cfe0ff;border-radius:999px;font-size:12px}
+    .wrap{display:grid;grid-template-columns:320px 1fr; gap:16px; padding:16px; max-width:1400px; margin:0 auto}
+    .panel{border:1px solid #1a2230;border-radius:16px;background:#0e131a; padding:14px;}
+    .panel h2{margin:0 0 10px 0; font-size:14px; text-transform:uppercase; letter-spacing:.12em; color:#9cb4d3}
+    .controls{display:grid;gap:10px}
+    .controls button, .controls select, .controls input[type="range"]{width:100%;}
+    button{appearance:none;background:linear-gradient(180deg,#1e2a3d,#121a27);color:#d9e6ff;border:1px solid #2b3b55;border-radius:12px;padding:12px 14px;font-weight:700;cursor:pointer;box-shadow:0 1px 0 #000 inset}
+    button:hover{filter:brightness(1.1)}
+    button:disabled{opacity:.6;cursor:not-allowed}
+    label{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid #1a2230;padding:10px;border-radius:12px}
+    .muted{color:var(--muted)}
+    .grid{display:grid;grid-template-columns:1fr; gap:10px}
+    .stacks{display:grid;grid-template-rows:auto 1fr;gap:10px;height:calc(100vh - 100px)}
+    .stage{position:relative;border:1px solid #1a2230;border-radius:16px;overflow:hidden;background:#06080c}
+    .stage canvas, .stage video{position:absolute; inset:0; width:100%; height:100%; object-fit:cover;}
+    .stage video{opacity:.12}
+    .bad{color:#ff8484}
+    .ok{color:#9cff9c}
+    .legend{display:flex;gap:8px;flex-wrap:wrap}
+    .legend span{font-size:12px;padding:2px 8px;border:1px solid #1a2230;border-radius:999px;color:#a9c7ff}
+    footer{padding:10px 16px;color:#6f87a4;text-align:center;border-top:1px solid #1a2230}
+    .tiny{font-size:12px}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Full‑Body Tracker → 3D Avatar → Body‑Game</h1>
+    <span class="tag">Single HTML file</span>
+  </header>
+
+  <div class="wrap">
+    <!-- LEFT: Controls -->
+    <aside class="panel">
+      <h2>Управление</h2>
+      <div class="controls">
+        <button id="btnStart">🎥 Запустить камеру</button>
+        <button id="btnStop" disabled>⏹ Остановить</button>
+        
+        <label>Качество трекинга
+          <select id="poseQuality">
+            <option value="0">Быстро (Lite)</option>
+            <option value="1" selected>Стандарт (Full)</option>
+            <option value="2">Точно (Heavy)</option>
+          </select>
+        </label>
+
+        <label>Режим сегментации (фон)
+          <select id="segModel">
+            <option value="0">Быстрее</option>
+            <option value="1" selected>Качественнее</option>
+          </select>
+        </label>
+
+        <label><span>Показывать видео</span>
+          <input type="checkbox" id="toggleVideo" checked>
+        </label>
+        <label><span>Удалять фон (оставлять только человека)</span>
+          <input type="checkbox" id="toggleMatte" checked>
+        </label>
+        <label><span>Показывать скелет (2D)</span>
+          <input type="checkbox" id="toggle2D" checked>
+        </label>
+        <label><span>3D‑аватар</span>
+          <input type="checkbox" id="toggle3D" checked>
+        </label>
+        <label><span>Управление игрой телом</span>
+          <input type="checkbox" id="toggleGame" checked>
+        </label>
+
+        <label>Чувствительность движений
+          <input type="range" id="sensitivity" min="0.5" max="2.0" step="0.1" value="1.0">
+        </label>
+      </div>
+      <hr style="border:none;border-top:1px solid #1a2230;margin:12px 0"/>
+      <div class="grid tiny">
+        <div>Статус камеры: <span id="statusCam" class="bad">ожидание</span></div>
+        <div>Безопасный контекст (https): <span id="statusHttps" class="bad">нет</span></div>
+        <div>Советы: встаньте так, чтобы полностью помещаться в кадре (2–4 м от камеры, хорошее освещение).</div>
+      </div>
+    </aside>
+
+    <!-- RIGHT: Stages -->
+    <section class="stacks">
+      <div class="panel legend">
+        <span>Видео</span>
+        <span>Маттинг (без фона)</span>
+        <span>Скелет 2D</span>
+        <span>3D‑аватар</span>
+        <span>Игра</span>
+      </div>
+      <div class="stage" id="stage">
+        <video id="video" playsinline muted></video>
+        <canvas id="matteCanvas"></canvas>
+        <canvas id="overlay2D"></canvas>
+        <canvas id="gameCanvas"></canvas>
+        <canvas id="threeCanvas"></canvas>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    <span class="tiny">Используется MediaPipe Pose + Selfie Segmentation для трекинга/маттинга и Three.js для 3D. Работает лучше в Chrome/Edge. Safari требует нажатия кнопки для доступа к камере и https.</span>
+  </footer>
+
+  <!-- ======= Libraries (CDN) ======= -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+
+  <script>
+  // -------------------- DOM refs & globals --------------------
+  const video = document.getElementById('video');
+  const matteCanvas = document.getElementById('matteCanvas');
+  const overlay2D = document.getElementById('overlay2D');
+  const gameCanvas = document.getElementById('gameCanvas');
+  const threeCanvas = document.getElementById('threeCanvas');
+  const stage = document.getElementById('stage');
+
+  const btnStart = document.getElementById('btnStart');
+  const btnStop  = document.getElementById('btnStop');
+  const poseQuality = document.getElementById('poseQuality');
+  const segModel = document.getElementById('segModel');
+  const toggleVideo = document.getElementById('toggleVideo');
+  const toggleMatte = document.getElementById('toggleMatte');
+  const toggle2D = document.getElementById('toggle2D');
+  const toggle3D = document.getElementById('toggle3D');
+  const toggleGame = document.getElementById('toggleGame');
+  const sensitivity = document.getElementById('sensitivity');
+
+  const statusCam = document.getElementById('statusCam');
+  const statusHttps = document.getElementById('statusHttps');
+
+  let camera = null;               // MediaPipe Camera
+  let currentStream = null;        // getUserMedia stream
+  let lastPose = null;             // last pose landmarks
+  let running = false;
+
+  // Canvas contexts
+  const matteCtx = matteCanvas.getContext('2d');
+  const overlayCtx = overlay2D.getContext('2d');
+  const gameCtx = gameCanvas.getContext('2d');
+
+  // 3D scene
+  let scene, camera3D, renderer, skeletonGroup;
+
+  // -------------------- Utils --------------------
+  function fitCanvases() {
+    const rect = stage.getBoundingClientRect();
+    [matteCanvas, overlay2D, gameCanvas, threeCanvas].forEach(cv => {
+      cv.width = rect.width; cv.height = rect.height; 
+      cv.style.width = '100%'; cv.style.height = '100%';
+    });
+  }
+
+  function setStatus(el, ok){ el.textContent = ok ? 'да' : 'нет'; el.className = ok ? 'ok' : 'bad'; }
+  setStatus(statusHttps, window.isSecureContext);
+
+  // -------------------- MediaPipe: Pose --------------------
+  let mpPose = null;
+  const pose = new Pose.Pose({
+    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`
+  });
+
+  function applyPoseOptions() {
+    const complexity = +poseQuality.value; // 0,1,2
+    pose.setOptions({
+      modelComplexity: complexity,
+      smoothLandmarks: true,
+      enableSegmentation: false,
+      minDetectionConfidence: 0.5,
+      minTrackingConfidence: 0.5
+    });
+  }
+  applyPoseOptions();
+
+  pose.onResults((results)=>{
+    lastPose = results.poseLandmarks || null;
+    if (toggle2D.checked) draw2D(results);
+    if (toggle3D.checked) update3D(results);
+    if (toggleGame.checked) updateGame(results);
+  });
+
+  // -------------------- MediaPipe: Selfie Segmentation --------------------
+  const selfie = new SelfieSegmentation.SelfieSegmentation({
+    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${file}`
+  });
+  function applySegOptions(){
+    selfie.setOptions({ modelSelection: +segModel.value }); // 0 fast, 1 accurate
+  }
+  applySegOptions();
+
+  selfie.onResults((results)=>{
+    // Compose: keep person only
+    if (!toggleMatte.checked) { matteCtx.clearRect(0,0,matteCanvas.width, matteCanvas.height); return; }
+    matteCtx.save();
+    matteCtx.clearRect(0,0,matteCanvas.width, matteCanvas.height);
+    matteCtx.drawImage(results.segmentationMask, 0, 0, matteCanvas.width, matteCanvas.height);
+    matteCtx.globalCompositeOperation = 'source-in';
+    matteCtx.drawImage(results.image, 0, 0, matteCanvas.width, matteCanvas.height);
+    matteCtx.restore();
+  });
+
+  // -------------------- 2D overlay drawing --------------------
+  function draw2D(results){
+    overlayCtx.clearRect(0,0,overlay2D.width, overlay2D.height);
+    if (!results.poseLandmarks) return;
+    overlayCtx.save();
+    overlayCtx.lineWidth = 3;
+    overlayCtx.globalAlpha = .95;
+
+    // Draw connections
+    const c = window.POSE_CONNECTIONS || Pose.POSE_CONNECTIONS;
+    overlayCtx.strokeStyle = '#76b4ff';
+    for (const [i,j] of c) {
+      const a = results.poseLandmarks[i];
+      const b = results.poseLandmarks[j];
+      if (!a || !b) continue;
+      overlayCtx.beginPath();
+      overlayCtx.moveTo(a.x * overlay2D.width, a.y * overlay2D.height);
+      overlayCtx.lineTo(b.x * overlay2D.width, b.y * overlay2D.height);
+      overlayCtx.stroke();
+    }
+
+    // Draw joints
+    overlayCtx.fillStyle = '#d9e6ff';
+    for (const p of results.poseLandmarks) {
+      overlayCtx.beginPath();
+      overlayCtx.arc(p.x * overlay2D.width, p.y * overlay2D.height, 4, 0, Math.PI*2);
+      overlayCtx.fill();
+    }
+    overlayCtx.restore();
+  }
+
+  // -------------------- Three.js 3D avatar --------------------
+  function init3D(){
+    if (renderer) return;
+    const rect = stage.getBoundingClientRect();
+    scene = new THREE.Scene();
+    scene.background = null; // transparent over stage
+
+    camera3D = new THREE.PerspectiveCamera(45, rect.width/rect.height, 0.01, 100);
+    camera3D.position.set(0, 1.2, 2.1);
+
+    renderer = new THREE.WebGLRenderer({ canvas: threeCanvas, antialias: true, alpha: true });
+    renderer.setSize(rect.width, rect.height, false);
+
+    // Lights
+    scene.add(new THREE.AmbientLight(0xffffff, .9));
+    const dir = new THREE.DirectionalLight(0xffffff, .7); dir.position.set(1,2,3); scene.add(dir);
+
+    // Ground grid (subtle)
+    const g = new THREE.GridHelper(10, 20, 0x163043, 0x0e1d2b); g.position.y = -1; g.material.opacity=.25; g.material.transparent=true; scene.add(g);
+
+    // Skeleton group
+    skeletonGroup = new THREE.Group();
+    scene.add(skeletonGroup);
+
+    // Build joints (spheres) and bones (lines) from POSE_CONNECTIONS
+    const JOINTS = 33; // mediapipe Pose
+    const jointGeo = new THREE.SphereGeometry(0.02, 16, 16);
+    const jointMat = new THREE.MeshStandardMaterial({ color: 0x9ecbff, metalness:.2, roughness:.4 });
+    for (let i=0;i<JOINTS;i++){
+      const m = new THREE.Mesh(jointGeo, jointMat.clone());
+      m.name = 'j'+i; skeletonGroup.add(m);
+    }
+
+    const conns = Pose.POSE_CONNECTIONS;
+    const boneMat = new THREE.LineBasicMaterial({ linewidth: 2 });
+    const segments = [];
+    conns.forEach(([a,b])=>{
+      const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+      const line = new THREE.Line(geo, boneMat);
+      line.name = `b_${a}_${b}`;
+      skeletonGroup.add(line);
+      segments.push({a,b,line});
+    });
+    skeletonGroup.userData.segments = segments;
+
+    // Animate
+    const loop = ()=>{
+      requestAnimationFrame(loop);
+      if (renderer) renderer.render(scene, camera3D);
+    };
+    loop();
+  }
+
+  function update3D(results){
+    if (!toggle3D.checked) return;
+    if (!results.poseLandmarks) return;
+    init3D();
+
+    const W = overlay2D.width, H = overlay2D.height;
+    // Normalize + center landmarks to 3D space
+    // Use x,y in [-0.5..0.5], z scaled
+    const lm = results.poseLandmarks;
+    const cx = (lm[23].x + lm[24].x)/2; // hips center
+    const cy = (lm[23].y + lm[24].y)/2;
+    const scale = 2.0; // human size scale
+
+    for (let i=0;i<lm.length;i++){
+      const p = lm[i];
+      const x = (p.x - cx) * scale;
+      const y = -(p.y - cy) * scale; // invert Y
+      const z = (p.z || 0) * scale; // mediapipe z is negative when forward
+      const m = skeletonGroup.getObjectByName('j'+i);
+      if (m) m.position.set(x, y, z);
+    }
+    // Update bones
+    const segments = skeletonGroup.userData.segments || [];
+    segments.forEach(({a,b,line})=>{
+      const A = skeletonGroup.getObjectByName('j'+a)?.position; 
+      const B = skeletonGroup.getObjectByName('j'+b)?.position;
+      if (!A || !B) return;
+      const arr = new Float32Array([A.x,A.y,A.z, B.x,B.y,B.z]);
+      line.geometry.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+      line.geometry.computeBoundingSphere();
+      line.geometry.attributes.position.needsUpdate = true;
+    });
+
+    // Auto-frame: keep avatar centered
+    if (camera3D) {
+      camera3D.lookAt(0, 0.8, 0);
+    }
+  }
+
+  // -------------------- Simple body‑controlled game --------------------
+  const game = {
+    w: 0, h: 0, playerX: 0.5, playerY: .9, speed:.015, score:0, items:[], lastSpawn:0
+  };
+
+  function spawnItem(){
+    game.items.push({x: Math.random(), y: -0.1, vy: 0.006 + Math.random()*0.01, r: 12});
+  }
+
+  function updateGame(results){
+    const t = performance.now();
+    const W = gameCanvas.width, H = gameCanvas.height;
+    if (W===0||H===0) return;
+
+    // Control by hips center X + "jump" by hips Y impulse
+    if (results.poseLandmarks){
+      const L = results.poseLandmarks;
+      const hx = (L[23].x + L[24].x)/2; // 0..1
+      const hy = (L[23].y + L[24].y)/2; // 0..1
+      const s = parseFloat(sensitivity.value);
+      const targetX = 1 - hx; // mirror
+      game.playerX += (targetX - game.playerX) * 0.25 * s;
+      // very simple jump boost visual (not physics)
+      game.playerY = .9 - Math.max(0, (.5 - hy)) * 0.2 * s;
+    }
+
+    // Spawn
+    if (t - game.lastSpawn > 800) { spawnItem(); game.lastSpawn = t; }
+
+    // Update items
+    for (const it of game.items){ it.y += it.vy; }
+    game.items = game.items.filter(it => it.y < 1.2);
+
+    // Collisions with player paddle
+    const px = game.playerX * W; const py = game.playerY * H; const pw = 120; const ph = 16;
+    for (const it of game.items){
+      const ix = it.x * W, iy = it.y * H;
+      if (iy+it.r > py && iy-it.r < py+ph && ix > px-pw/2 && ix < px+pw/2){
+        it.y = 2; // remove
+        game.score++;
+      }
+    }
+
+    // Draw
+    gameCtx.clearRect(0,0,W,H);
+    if (!toggleGame.checked) return;
+
+    // Items
+    gameCtx.globalAlpha = .9;
+    for (const it of game.items){
+      gameCtx.beginPath();
+      gameCtx.arc(it.x*W, it.y*H, it.r, 0, Math.PI*2);
+      gameCtx.fillStyle = '#79ffa8';
+      gameCtx.fill();
+    }
+
+    // Player paddle
+    gameCtx.fillStyle = '#76b4ff';
+    gameCtx.fillRect(px - pw/2, py, pw, ph);
+
+    // HUD
+    gameCtx.fillStyle = '#cfe0ff';
+    gameCtx.font = 'bold 16px system-ui';
+    gameCtx.fillText('Score: '+game.score, 12, 22);
+  }
+
+  // -------------------- Camera setup --------------------
+  async function startCamera(){
+    if (!window.isSecureContext) {
+      alert('Нужен HTTPS домен (например, GitHub Pages). Иначе Safari/Chrome могут блокировать камеру.');
+    }
+    if (running) return;
+
+    // Resize canvases to stage
+    fitCanvases();
+    window.addEventListener('resize', fitCanvases);
+
+    // Get user media with tall FOV to fit full body
+    const constraints = { video: { facingMode: 'user', width: {ideal: 1280}, height: {ideal: 720}, frameRate: {ideal: 30} }, audio: false };
+    try {
+      currentStream = await navigator.mediaDevices.getUserMedia(constraints);
+    } catch (e) {
+      console.error(e);
+      alert('Не удалось открыть камеру: '+ e.message);
+      return;
+    }
+
+    video.srcObject = currentStream;
+    await video.play();
+
+    // MediaPipe Camera helper
+    camera = new Camera(video, {
+      onFrame: async () => {
+        // Send to both models each frame
+        await selfie.send({image: video});
+        await pose.send({image: video});
+        // Base video layer visibility
+        video.style.opacity = toggleVideo.checked ? 0.25 : 0.0;
+      },
+      width: video.videoWidth || 1280,
+      height: video.videoHeight || 720
+    });
+
+    camera.start();
+    running = true;
+    btnStart.disabled = true; btnStop.disabled = false; setStatus(statusCam,true);
+  }
+
+  function stopCamera(){
+    if (camera) { try{camera.stop();}catch{} }
+    if (currentStream){ currentStream.getTracks().forEach(t=>t.stop()); }
+    running = false; btnStart.disabled=false; btnStop.disabled=true; setStatus(statusCam,false);
+  }
+
+  // -------------------- UI listeners --------------------
+  btnStart.addEventListener('click', startCamera);
+  btnStop.addEventListener('click', stopCamera);
+  poseQuality.addEventListener('change', applyPoseOptions);
+  segModel.addEventListener('change', applySegOptions);
+  [toggleVideo,toggleMatte,toggle2D,toggle3D,toggleGame].forEach(el=>{
+    el.addEventListener('change', ()=>{
+      video.style.opacity = toggleVideo.checked ? 0.25 : 0.0;
+      if (!toggle3D.checked && renderer){ renderer.clear(); }
+    });
+  });
+
+  // Helpful permission hint
+  if (navigator.permissions && navigator.permissions.query){
+    try{
+      navigator.permissions.query({name:'camera'}).then(p=>{
+        setStatus(statusCam, p.state==='granted');
+        p.onchange = ()=> setStatus(statusCam, p.state==='granted');
+      });
+    }catch{}
+  }
+
+  // Initial sizes
+  fitCanvases();
+  </script>
+</body>
+</html>
